@@ -68,7 +68,7 @@ footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;backgr
   <p>空いたところを<b>クリック</b>でノーツ。<b>上へドラッグ</b>で長押し。ノーツをクリックで消す（右クリックでも消える）。</p>
   <p>両端のレーンは、短いノーツを置くと<b>左右同時</b>に置かれます。長押しは片側だけでも置けます（「両端は同時押し」を外すと自由に置けます）。</p>
   <h2>操作</h2>
-  <p><kbd>Space</kbd> 再生／停止　ホイールで時間を移動　<kbd>Ctrl</kbd>+ホイールで拡大　<kbd>Ctrl</kbd>+<kbd>Z</kbd> 元に戻す</p>
+  <p><kbd>Space</kbd> 再生／停止（今の位置の1秒前から流れます）　ホイールで時間を移動　<kbd>Ctrl</kbd>+ホイールで拡大　<kbd>Ctrl</kbd>+<kbd>Z</kbd> 元に戻す</p>
   <p>「キーで録音」をオンにすると、再生中に <kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> で叩いた位置にノーツが入ります（押し続けると長押し）。遅めの再生速度がおすすめです。</p>
   <h2>ずれを直す</h2>
   <p><b>再生位置</b>：再生中、判定ラインと音がずれて聞こえるときに使います（＋で画面が遅れる）。再生しながら <kbd>[</kbd> <kbd>]</kbd> で5msずつ合わせられます。この端末の設定で、譜面は変わりません。</p>
@@ -90,7 +90,8 @@ footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;backgr
 {
 const $=id=>document.getElementById(id);
 const cv=$('cv'),g=cv.getContext('2d');
-const BUILTIN=[['s1','Cool tone'],['s2','As usual'],['s3','A refreshing landscape'],['s4','Beyond the Sky'],['s5','Continued notes']].map(([id,title])=>({id,title,url:'songs/'+id+'.mp3',builtin:true}));
+// BPM と最初の拍（ms）は曲から推定した初期値。ずれていたら画面上で直せる
+const BUILTIN=[['s1','Cool tone',176.38,331],['s2','As usual',173.99,0],['s3','A refreshing landscape',107.49,110],['s4','Beyond the Sky',181.85,232],['s5','Continued notes',172.87,163]].map(([id,title,bpm,ofs])=>({id,title,bpm,ofs,url:'songs/'+id+'.mp3',builtin:true}));
 const DIFFS=['EASY','NORMAL','HARD','EXPERT'];
 // 表示の並び：左の特殊｜D F J K｜右の特殊（中の値はゲームのレーン番号）
 const COLS=[4,0,1,2,3,5];
@@ -112,7 +113,9 @@ function loadDBSongs(){return new Promise(res=>{try{const r=indexedDB.open('beph
 const key=()=>song&&!song.file?song.id:null;
 function loadChart(){const d=+$('diffSel').value,all=LS('bephoria-charts',{}),c=key()&&all[key()]&&all[key()][d];
  notes=c&&Array.isArray(c.notes)?c.notes.map(n=>({t:+n.t,lane:n.lane|0,len:+n.len||0})):[];
- const meta=LS('bephoria-chartmeta',{})[key()||'_']||{};$('bpm').value=meta.bpm||(c&&c.bpm)||120;$('ofs').value=meta.ofs!=null?meta.ofs:(c&&c.ofs)||0;
+ // 前の初期値（BPM 120・頭 0）のまま保存されていたら、曲の推定値を使う
+ let meta=LS('bephoria-chartmeta',{})[key()||'_']||{};if(meta.bpm==120&&!meta.ofs&&song.bpm)meta={};
+ $('bpm').value=meta.bpm||(c&&c.bpm&&!(c.bpm==120&&!c.ofs&&song.bpm)?c.bpm:0)||song.bpm||120;$('ofs').value=meta.ofs!=null?meta.ofs:(c&&c.ofs)||song.ofs||0;
  undo=[];dirty=false;updInfo();$('saved').textContent=c&&c.notes&&c.notes.length?'（保存済み）':'（未保存：ゲームでは自動譜面）'}
 function save(){if(!key()){toast('ファイルから開いた曲はブラウザに保存できません。「JSON」でコピーしてください');return false}
  const all=LS('bephoria-charts',{}),d=+$('diffSel').value;all[key()]=all[key()]||{};
@@ -132,14 +135,16 @@ const dur=()=>buf?buf.duration:60;
 
 // ---- 再生 ----
 let lastClk=0;
+// 再生は1秒前から始める（曲の頭なら1秒の無音のあとに始まる）
+const PRE=1;
 function play(){if(!buf)return;const c=ac(),r=+$('rate').value,src=c.createBufferSource();src.buffer=buf;src.playbackRate.value=r;src.connect(c.destination);
- const at=c.currentTime+.05;src.start(at,curT);playing={src,at,from:curT,r};lastClk=curT;$('playBtn').textContent='■ 停止';src.onended=()=>{if(playing&&playing.src===src)stop()};requestAnimationFrame(tick)}
-function stop(){if(!playing)return;try{playing.src.stop()}catch(e){}curT=Math.min(dur(),nowT());playing=null;$('playBtn').textContent='▶ 再生';held.clear();draw()}
+ const from=curT-PRE,at=c.currentTime+.05;if(from<0)src.start(at-from/r,0);else src.start(at,from);playing={src,at,from,r};lastClk=from;$('playBtn').textContent='■ 停止';src.onended=()=>{if(playing&&playing.src===src)stop()};requestAnimationFrame(tick)}
+function stop(){if(!playing)return;try{playing.src.stop()}catch(e){}curT=Math.max(0,Math.min(dur(),nowT()));playing=null;$('playBtn').textContent='▶ 再生';held.clear();draw()}
 // 聞こえている位置＝出力の遅れを引いた位置（ゲームと同じ計算）
 const lat=()=>actx?(actx.outputLatency||actx.baseLatency||0):0;
 // 再生位置の調整（ミリ秒）：＋で画面の再生位置が遅れる＝音に対してノーツが早く見えるときに＋
 let edOfs=+LS('bephoria-editor-ofs',0)||0;
-const nowT=()=>playing?Math.max(0,playing.from+(actx.currentTime-playing.at-lat()-edOfs/1000)*playing.r):curT;
+const nowT=()=>playing?playing.from+(actx.currentTime-playing.at-lat()-edOfs/1000)*playing.r:curT;
 function setEdOfs(v){edOfs=Math.max(-500,Math.min(500,Math.round(v)));LSset('bephoria-editor-ofs',edOfs);$('eoV').textContent=(edOfs>0?'+':'')+edOfs+'ms'}
 function click(){const c=ac(),o=c.createOscillator(),v=c.createGain();o.frequency.value=2400;v.gain.setValueAtTime(.25,c.currentTime);v.gain.exponentialRampToValueAtTime(.001,c.currentTime+.05);o.connect(v);v.connect(c.destination);o.start();o.stop(c.currentTime+.06)}
 function tick(){if(!playing)return;const t=nowT();
@@ -187,7 +192,7 @@ function draw(){if(!L||!L.w)layout();layout();const{w,h,xs,jy}=L;
  g.fillStyle='rgba(20,18,40,.85)';g.fillRect(0,jy+4,w,h-jy);g.textAlign='center';g.font='700 12px "M PLUS 1p",sans-serif';
  const LB={4:'S',0:'D',1:'F',2:'J',3:'K',5:'L'};for(const[cx,cw,l]of xs){g.fillStyle=held.has(l)?'#fff':l>=4?'#ffcf86':'#bfefff';g.fillText(LB[l]+(l>=4?'（特殊）':''),cx+cw/2,jy+24)}
  if(!buf){g.fillStyle='#fff';g.font='700 15px "M PLUS 1p",sans-serif';g.fillText('曲を読み込んでいます…',w/2,h/2)}
- $('time').textContent=fmt(curT)+' / '+fmt(dur(),true);if(!seeking)$('seek').value=curT}
+ $('time').textContent=(curT<0?'-':'')+fmt(Math.abs(curT))+' / '+fmt(dur(),true);if(!seeking)$('seek').value=curT}
 function rr(x,y,w,h,r){g.beginPath();g.roundRect?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h)}
 const fmt=(t,short)=>{const m=Math.floor(t/60),s=t-m*60;return m+':'+(short?String(Math.floor(s)).padStart(2,'0'):s.toFixed(2).padStart(5,'0'))};
 const updInfo=()=>{$('cnt').textContent=notes.length};
