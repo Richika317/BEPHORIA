@@ -56,10 +56,10 @@ input[type=checkbox]{flex:none;width:16px;height:16px;margin:0}
  <div class="grp"><span>スナップ</span><select id="snap" aria-label="スナップ"><option value="1">1/4</option><option value="2">1/8</option><option value="3">1/12</option><option value="4" selected>1/16</option><option value="6">1/24</option><option value="8">1/32</option><option value="0">なし</option></select></div>
  <div class="grp"><button id="playBtn" class="pri">▶ 再生</button><select id="rate" aria-label="再生速度"><option value="1">×1</option><option value="0.75">×0.75</option><option value="0.5">×0.5</option></select><label class="ck"><input type="checkbox" id="metro">メトロノーム</label><label class="ck"><input type="checkbox" id="clk" checked>ノーツ音</label><select id="clkType" aria-label="ノーツ音の種類"></select><label class="ck"><input type="checkbox" id="rec">キーで録音</label></div>
  <div class="grp"><span>拡大</span><input type="range" id="zoom" min="80" max="900" value="260" aria-label="拡大"></div>
- <div class="grp"><label class="ck" title="両端レーンの短いノーツを左右同時に置く"><input type="checkbox" id="fxRule" checked>両端は同時押し</label></div>
+ <div class="grp"><label class="ck" title="両端レーンの短いノーツを左右同時に置く"><input type="checkbox" id="fxRule" checked>両端は同時押し</label><label class="ck" title="オンのとき、BPMや頭を変えると置いたノーツも拍に合わせて動く"><input type="checkbox" id="follow">BPM・頭の変更にノーツも合わせる</label></div>
  <div class="grp" title="再生中の画面と音のずれを合わせる（この端末の設定。譜面は変わらない）。再生中に [ ] キーでも調整できます"><span>再生位置</span><button id="eoM" aria-label="再生位置を早く">−</button><b id="eoV" style="min-width:52px;text-align:center;font:400 14px Marcellus,serif">0ms</b><button id="eoP" aria-label="再生位置を遅く">＋</button></div>
  <div class="grp" title="譜面全体を前後に動かす（音とずれているとき）"><span>全体をずらす</span><button id="shM" aria-label="全体を早く">−</button><input type="number" id="shAmt" value="10" step="1" min="1" aria-label="ずらす量（ミリ秒）"><span>ms</span><button id="shP" aria-label="全体を遅く">＋</button></div>
- <div class="grp"><button id="undoBtn" title="Ctrl+Z">元に戻す</button><button id="clearBtn">全消去</button></div>
+ <div class="grp"><button id="undoBtn" title="Ctrl+Z">元に戻す</button><button id="clearBtn">全消去</button><button id="revertBtn" title="続きのデータを捨てて、最後に保存した譜面に戻す">保存版に戻す</button></div>
  <div class="grp"><button id="saveBtn" class="pri">保存</button><button id="testBtn">ゲームで試す</button><button id="jsonBtn">JSON</button></div>
 </header>
 <main>
@@ -76,6 +76,10 @@ input[type=checkbox]{flex:none;width:16px;height:16px;margin:0}
   <h2>ずれを直す</h2>
   <p><b>再生位置</b>：再生中、判定ラインと音がずれて聞こえるときに使います（＋で画面が遅れる）。再生しながら <kbd>[</kbd> <kbd>]</kbd> で5msずつ合わせられます。この端末の設定で、譜面は変わりません。</p>
   <p><b>全体をずらす</b>：置いたノーツを全部まとめて前後に動かします（＋で遅く）。</p>
+  <h2>途中から続ける</h2>
+  <p>編集は自動でこのブラウザに「続き」として残ります。閉じても、次に同じ曲・難易度を開くと続きと最後の位置から再開します。ゲームに反映するのは「保存」を押したときだけです。「保存版に戻す」で続きを捨てられます。</p>
+  <h2>BPMを変えたとき</h2>
+  <p>「BPM・頭の変更にノーツも合わせる」をオンにすると、置いたノーツが拍の位置のまま一緒に動きます（BPMを直したら譜面もそのままずれずに付いてくる）。オフならノーツはその時間のまま残ります。</p>
   <h2>保存</h2>
   <p>「保存」でこのブラウザに保存され、ゲームでその曲・難易度を遊ぶとこの譜面になります（曲選択で Lv の横に ✎）。中身が空のまま保存すると自動譜面に戻ります。</p>
   <p>ほかの端末へ持っていくときは「JSON」でコピーしてください。</p>
@@ -123,13 +127,24 @@ function loadChart(){const d=+$('diffSel').value,all=LS('bephoria-charts',{}),c=
  // 前の初期値（BPM 120・頭 0）のまま保存されていたら、曲の推定値を使う
  let meta=LS('bephoria-chartmeta',{})[key()||'_']||{};if(meta.bpm==120&&!meta.ofs&&song.bpm)meta={};
  $('bpm').value=meta.bpm||(c&&c.bpm&&!(c.bpm==120&&!c.ofs&&song.bpm)?c.bpm:0)||song.bpm||120;$('ofs').value=meta.ofs!=null?meta.ofs:(c&&c.ofs)||song.ofs||0;
- undo=[];dirty=false;updInfo();$('saved').textContent=c&&c.notes&&c.notes.length?'（保存済み）':'（未保存：ゲームでは自動譜面）'}
+ undo=[];dirty=false;
+ // 保存していない続きがあれば、そちらを開く
+ const dr=key()&&(LS('bephoria-draft',{})[key()]||{})[d];
+ if(dr&&Array.isArray(dr.notes)){notes=dr.notes.map(n=>({t:+n.t,lane:n.lane|0,len:+n.len||0}));if(dr.bpm)$('bpm').value=dr.bpm;if(dr.ofs!=null)$('ofs').value=dr.ofs;dirty=true;toast('前回の続きを開きました（まだ保存していない状態です）')}
+ prevB=+$('bpm').value;prevO=+$('ofs').value;updInfo();
+ $('saved').textContent=dirty?'（前回の続き・未保存）':c&&c.notes&&c.notes.length?'（保存済み）':'（未保存：ゲームでは自動譜面）'}
+// ---- 続きの自動保存（編集するたびにこのブラウザへ） ----
+let draftT=0,prevB=120,prevO=0;
+function writeDraft(){clearTimeout(draftT);draftT=setTimeout(()=>{if(!key()||!dirty)return;const all=LS('bephoria-draft',{}),d=+$('diffSel').value;all[key()]=all[key()]||{};
+ all[key()][d]={notes:sorted(),bpm:+$('bpm').value,ofs:+$('ofs').value,at:Date.now()};LSset('bephoria-draft',all);$('saved').textContent='（自動で続きを保存中・ゲームにはまだ反映されません）'},400)}
+function dropDraft(){if(!key())return;const all=LS('bephoria-draft',{}),d=+$('diffSel').value;if(all[key()]){delete all[key()][d];if(!Object.keys(all[key()]).length)delete all[key()]}LSset('bephoria-draft',all)}
+function rememberPos(){if(!key())return;LSset('bephoria-editor-last',{song:key(),d:+$('diffSel').value,t:+curT.toFixed(2)})}
 function save(){if(!key()){toast('ファイルから開いた曲はブラウザに保存できません。「JSON」でコピーしてください');return false}
  const all=LS('bephoria-charts',{}),d=+$('diffSel').value;all[key()]=all[key()]||{};
  if(notes.length)all[key()][d]={notes:sorted(),bpm:+$('bpm').value,ofs:+$('ofs').value};else delete all[key()][d];
  const meta=LS('bephoria-chartmeta',{});meta[key()]={bpm:+$('bpm').value,ofs:+$('ofs').value};LSset('bephoria-chartmeta',meta);
  if(!LSset('bephoria-charts',all)){toast('保存できませんでした（この環境ではブラウザ保存が使えません）。「JSON」でコピーしてください');return false}
- dirty=false;$('saved').textContent=notes.length?'（保存済み）':'（空なので自動譜面）';toast(notes.length?song.title+' ['+DIFFS[d]+'] を保存しました':'空の譜面なので、ゲームでは自動譜面になります');return true}
+ dirty=false;dropDraft();$('saved').textContent=notes.length?'（保存済み）':'（空なので自動譜面）';toast(notes.length?song.title+' ['+DIFFS[d]+'] を保存しました':'空の譜面なので、ゲームでは自動譜面になります');return true}
 const sorted=()=>notes.slice().sort((a,b)=>a.t-b.t||a.lane-b.lane).map(n=>({t:+n.t.toFixed(4),lane:n.lane,len:+n.len.toFixed(4)}));
 
 // ---- 音声の読み込みと波形 ----
@@ -160,7 +175,7 @@ function metro(){if(!playing||!$('metro').checked){metroK=null;return}const c=ac
 const PRE=1;
 function play(){if(!buf)return;const c=ac(),r=+$('rate').value,src=c.createBufferSource();src.buffer=buf;src.playbackRate.value=r;src.connect(c.destination);
  const from=curT-PRE,at=c.currentTime+.05;if(from<0)src.start(at-from/r,0);else src.start(at,from);playing={src,at,from,r};lastClk=from;metroK=null;metroUpTo=-1;noteUpTo=from;$('playBtn').textContent='■ 停止';src.onended=()=>{if(playing&&playing.src===src)stop()};requestAnimationFrame(tick)}
-function stop(){if(!playing)return;try{playing.src.stop()}catch(e){}for(const o of metroOsc)try{o.stop()}catch(e){}metroOsc=[];curT=Math.max(0,Math.min(dur(),nowT()));playing=null;
+function stop(){if(!playing)return;setTimeout(rememberPos,0);try{playing.src.stop()}catch(e){}for(const o of metroOsc)try{o.stop()}catch(e){}metroOsc=[];curT=Math.max(0,Math.min(dur(),nowT()));playing=null;
  if(mark!=null&&$('markBack').checked)curT=mark;$('playBtn').textContent='▶ 再生';held.clear();draw()}
 // 聞こえている位置＝出力の遅れを引いた位置（ゲームと同じ計算）
 const lat=()=>actx?(actx.outputLatency||actx.baseLatency||0):0;
@@ -221,7 +236,7 @@ function draw(){if(!L||!L.w)layout();layout();const{w,h,xs,jy}=L;
  $('time').textContent=(curT<0?'-':'')+fmt(Math.abs(curT))+' / '+fmt(dur(),true);if(!seeking)$('seek').value=curT}
 function rr(x,y,w,h,r){g.beginPath();g.roundRect?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h)}
 const fmt=(t,short)=>{const m=Math.floor(t/60),s=t-m*60;return m+':'+(short?String(Math.floor(s)).padStart(2,'0'):s.toFixed(2).padStart(5,'0'))};
-const updInfo=()=>{$('cnt').textContent=notes.length};
+const updInfo=()=>{$('cnt').textContent=notes.length;if(dirty)writeDraft()};
 
 // ---- 編集 ----
 function push(){undo.push(JSON.stringify(notes));if(undo.length>200)undo.shift();dirty=true}
@@ -271,7 +286,7 @@ $('playBtn').onclick=()=>playing?stop():play();
 let mark=null;
 const barLen=()=>beat()*4,bar0=()=>(+$('ofs').value||0)/1000;
 const barOf=t=>Math.floor((t-bar0())/barLen()+1e-6);
-function jump(t){const was=!!playing;if(was)stop();curT=Math.max(0,Math.min(dur(),t));$('barIn').value=Math.max(1,barOf(curT)+1);draw();if(was)play()}
+function jump(t){setTimeout(rememberPos,0);const was=!!playing;if(was)stop();curT=Math.max(0,Math.min(dur(),t));$('barIn').value=Math.max(1,barOf(curT)+1);draw();if(was)play()}
 $('goTop').onclick=()=>jump(0);
 $('barPrev').onclick=()=>{const base=playing?nowT():curT,k=Math.ceil((base-bar0())/barLen()-1e-6)-1;jump(bar0()+k*barLen())};
 $('barNext').onclick=()=>{const base=playing?nowT():curT,k=Math.floor((base-bar0())/barLen()+1e-6)+1;jump(bar0()+k*barLen())};
@@ -282,17 +297,26 @@ $('markGo').onclick=()=>{if(mark==null){toast('先に「ここを開始位置に
 $('rate').onchange=()=>{if(playing){stop();play()}};
 $('zoom').oninput=e=>{zoom=+e.target.value;draw()};
 for(const id of ['bpm','ofs','snap'])$(id).addEventListener('input',()=>{metroK=null;draw()});
+// BPM・頭が確定したとき：オンならノーツを拍の位置のまま動かす
+function tempoChanged(){const nb=+$('bpm').value,no=+$('ofs').value;if(!(nb>0)||!(prevB>0)){prevB=nb;prevO=no;return}
+ if(nb===prevB&&no===prevO)return;
+ if($('follow').checked&&notes.length){push();const k=prevB/nb,o0=prevO/1000,o1=no/1000;
+  notes.forEach(n=>{n.t=Math.max(0,o1+(n.t-o0)*k);n.len=n.len*k});toast('ノーツも新しいBPM・頭に合わせて動かしました（元に戻すで戻せます）')}
+ else dirty=true;
+ prevB=nb;prevO=no;metroK=null;updInfo();draw()}
+$('bpm').addEventListener('change',tempoChanged);$('ofs').addEventListener('change',tempoChanged);
 $('undoBtn').onclick=doUndo;
+$('revertBtn').onclick=()=>{if(dirty&&!confirmLeave())return;dropDraft();loadChart();draw();toast('最後に保存した譜面に戻しました')};
 // ノーツ音の種類（ゲームの設定と共通）
 $('clkType').innerHTML=HIT_TYPES.map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('');$('clkType').value=LS('beatlanes-settings',{}).hitType||'tap';
 $('clkType').onchange=e=>{const st=LS('beatlanes-settings',{});st.hitType=e.target.value;LSset('beatlanes-settings',st);click()};
 function shiftAll(sign){if(!notes.length){toast('ノーツがありません');return}const d=sign*Math.abs(+$('shAmt').value||10)/1000;push();notes.forEach(n=>n.t=Math.max(0,n.t+d));
- $('ofs').value=Math.round((+$('ofs').value||0)+d*1000);metroK=null;updInfo();draw();toast('全体を'+(d>0?'遅く':'早く')+Math.abs(Math.round(d*1000))+'ms ずらしました（格子も一緒に動きます）')}
+ $('ofs').value=Math.round((+$('ofs').value||0)+d*1000);prevO=+$('ofs').value;metroK=null;updInfo();draw();toast('全体を'+(d>0?'遅く':'早く')+Math.abs(Math.round(d*1000))+'ms ずらしました（格子も一緒に動きます）')}
 $('eoM').onclick=()=>setEdOfs(edOfs-5);$('eoP').onclick=()=>setEdOfs(edOfs+5);setEdOfs(edOfs);
 $('shM').onclick=()=>shiftAll(-1);$('shP').onclick=()=>shiftAll(1);
 $('clearBtn').onclick=()=>{if(!notes.length)return;push();notes=[];updInfo();draw();toast('全部消しました（元に戻すで戻せます）')};
 $('saveBtn').onclick=save;
-let taps=[];$('tapBpm').onclick=()=>{const t=performance.now();taps=taps.filter(x=>t-x<3000);taps.push(t);if(taps.length>=4){const iv=(taps[taps.length-1]-taps[0])/(taps.length-1);$('bpm').value=(60000/iv).toFixed(1);draw();toast('BPM '+(60000/iv).toFixed(1)+'（あと何回か押すと精度が上がります）')}else toast('拍に合わせてあと'+(4-taps.length)+'回')};
+let taps=[];$('tapBpm').onclick=()=>{const t=performance.now();taps=taps.filter(x=>t-x<3000);taps.push(t);if(taps.length>=4){const iv=(taps[taps.length-1]-taps[0])/(taps.length-1);$('bpm').value=(60000/iv).toFixed(1);tempoChanged();draw();toast('BPM '+(60000/iv).toFixed(1)+'（あと何回か押すと精度が上がります）')}else toast('拍に合わせてあと'+(4-taps.length)+'回')};
 $('songSel').onchange=e=>{if(dirty&&!confirmLeave())return void($('songSel').value=song.file?'__file':song.id);const s=songs.find(x=>x.id===e.target.value);if(s)openSong(s)};
 $('diffSel').onchange=()=>{if(dirty&&!confirmLeave())return;loadChart();draw()};
 $('openFile').onclick=()=>$('fileIn').click();
@@ -310,8 +334,12 @@ addEventListener('resize',draw);
 
 // ---- 起動 ----
 (async()=>{const extra=(await loadDBSongs()).sort((a,b)=>a.added-b.added);songs=[...BUILTIN,...extra];
- const q=new URLSearchParams(location.search),want=q.get('song');$('diffSel').value=String(Math.max(0,Math.min(3,+q.get('d')||1)));
- const s=songs.find(x=>x.id===want)||songs[0];fillSongs(s.id);openSong(s)})();
+ const q=new URLSearchParams(location.search),last=LS('bephoria-editor-last',{}),want=q.get('song')||last.song;
+ $('diffSel').value=String(Math.max(0,Math.min(3,q.get('d')!=null?+q.get('d'):last.d!=null?last.d:1)));
+ const s=songs.find(x=>x.id===want)||songs[0];fillSongs(s.id);await openSong(s);
+ // 前回と同じ曲・難易度なら、最後にいた位置から
+ if(last.song===s.id&&+last.d===+$('diffSel').value&&last.t>0){curT=Math.min(dur(),last.t);draw()}})();
+addEventListener('pagehide',rememberPos);
 draw();
 }
 </script>
