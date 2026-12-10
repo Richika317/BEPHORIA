@@ -1,6 +1,6 @@
 // ノーツを叩いた音（ゲームとエディタで共通）。すべてその場で合成する
 window.HIT_TYPES=[
- ['tap','タンッ（打撃）'],['clap','パンッ（手拍子）'],['kick','ドンッ（太鼓）'],['snare','タッ（スネア）'],
+ ['tap','タンッ（打撃）'],['dry','カッ（乾いた）'],['dry2','カッ（乾いた・硬め）'],['dry3','カッ（乾いた・軽め）'],['clap','パンッ（手拍子）'],['kick','ドンッ（太鼓）'],['snare','タッ（スネア）'],
  ['rim','カンッ（リムショット）'],['hat','チッ（ハイハット）'],['tamb','シャン（タンバリン）'],['shaker','シャッ（シェイカー）'],
  ['wood','コッ（ウッドブロック）'],['knock','コツン（ノック）'],['cowbell','カンッ（カウベル）'],['tom','トンッ（タム）'],
  ['pop','ポンッ（ポップ）'],['drop','ポチャ（水滴）'],['bell','チーン（ベル）'],['glass','キンッ（グラス）'],
@@ -8,7 +8,7 @@ window.HIT_TYPES=[
  ['click','カッ（前の音）']
 ];
 window.makeHit=function(ctx,type){
- const LEN={kick:.24,tom:.22,bell:.45,glass:.35,chime:.35,coin:.3,tamb:.22,cowbell:.2,drop:.18,laser:.16};
+ const LEN={dry:.05,dry2:.05,dry3:.04,kick:.24,tom:.22,bell:.45,glass:.35,chime:.35,coin:.3,tamb:.22,cowbell:.2,drop:.18,laser:.16};
  const sr=ctx.sampleRate,len=Math.floor(sr*(LEN[type]||.16)),b=ctx.createBuffer(1,len,sr),d=b.getChannelData(0);
  const P=[0,0,0,0,0,0];let pn=0,b1=0,b2=0,lp=0;
  const noise=()=>Math.random()*2-1;
@@ -19,6 +19,10 @@ window.makeHit=function(ctx,type){
  const E=(t,r)=>Math.exp(-t*r);
  for(let i=0;i<len;i++){const t=i/sr;let v=0;
   switch(type){
+   // 乾いたカッ：響きを残さない、ごく短い帯域ノイズ＋すぐ止まる芯
+   case 'dry':v=band(.55)*E(t,260)*1.6+osc(0,2900)*E(t,220)*.35+hp()*E(t,900)*.4;break;
+   case 'dry2':v=band(.7)*E(t,320)*1.4+osc(0,3600)*E(t,260)*.45+osc(1,1400)*E(t,200)*.25+hp()*E(t,1200)*.5;break;
+   case 'dry3':v=hp()*E(t,380)*.9+band(.8)*E(t,300)*.8;break;
    case 'tap':v=osc(0,70+110*E(t,45))*E(t,28)*.9+osc(1,1850)*E(t,70)*.32+hp()*E(t,420)*.75;break;
    case 'clap':{let e=0;for(const o of [0,.011,.022])if(t>=o)e=Math.max(e,E(t-o,140));e=Math.max(e,t>.022?E(t-.022,22)*.35:0);v=band(.35)*e*2.6;break}
    case 'kick':v=osc(0,48+140*E(t,38))*E(t,16)*1.05+hp()*E(t,600)*.5;break;
@@ -45,6 +49,6 @@ window.makeHit=function(ctx,type){
  }
  // 最大音量をそろえ、最後は自然に消す
  let m=0;for(let i=0;i<len;i++)m=Math.max(m,Math.abs(d[i]));const k=m?.92/m:1;
- const fo=Math.floor(sr*.01);for(let i=0;i<len;i++)d[i]*=k*(i>len-fo?(len-i)/fo:1);
+ const fo=Math.floor(sr*Math.min(.01,len/sr/4));for(let i=0;i<len;i++)d[i]*=k*(i>len-fo?(len-i)/fo:1);
  return b;
 };
