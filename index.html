@@ -126,6 +126,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .dinfo p{margin:0;font-size:14px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dmeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--dim)}
 .chip{display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:0 10px;border-radius:17px;border:1px solid #e0c891;background:rgba(255,255,255,.75);font:700 13px "M PLUS 1p",sans-serif;color:var(--ink);cursor:pointer}
+.chip .sb{border:1px solid #e0c891;background:#fff;border-radius:50%;width:26px;height:26px;padding:0;font:700 15px/1 "M PLUS 1p",sans-serif;color:var(--ink);cursor:pointer}
+.chip b{min-width:46px;text-align:center}
 .chip select{border:0;background:transparent;font:700 14px "M PLUS 1p",sans-serif;color:var(--ink);padding:0;cursor:pointer}
 .diffs{grid-area:diffs;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .df{border:0;background:none;padding:0;cursor:pointer;opacity:.5;filter:saturate(.5);transition:transform .15s,opacity .15s}
@@ -183,6 +185,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
     <h2 id="dTitle"></h2><p id="dArtist"></p>
     <div class="dmeta"><span id="dLen"></span>
      <label class="chip">速度 ×<select id="spdQ" aria-label="ハイスピード"></select></label>
+     <span class="chip" title="この曲だけ、ノーツの位置を前後にずらす。ノーツが音より早いなら＋">ずれ <button class="sb" id="soMinus" aria-label="ノーツを早く">−</button><b id="soV">0ms</b><button class="sb" id="soPlus" aria-label="ノーツを遅く">＋</button></span>
      <span class="tools"><button id="editBtn">譜面エディタ</button><button id="jsonBtn">譜面JSON</button><button id="delBtn">削除</button></span></div>
    </div>
    <div class="diffs">
@@ -354,7 +357,8 @@ const mtof=m=>440*Math.pow(2,(m-69)/12);
 // ---------- ゲーム本体 ----------
 function start(buf,chart,meta){
  const c=ac();
- const notes=chart.notes.map(n=>({t:+n.t+(+chart.offset||0),lane:n.lane|0,len:+n.len||0,head:null,tail:null,hold:false})).filter(n=>n.lane>=0&&n.lane<=5).sort((a,b)=>a.t-b.t);
+ const so=((meta&&meta.id!=null&&SOFS()[meta.id])||0)/1000;
+ const notes=chart.notes.map(n=>({t:+n.t+(+chart.offset||0)+so,lane:n.lane|0,len:+n.len||0,head:null,tail:null,hold:false})).filter(n=>n.lane>=0&&n.lane<=5).sort((a,b)=>a.t-b.t);
  if(!notes.length){msg('ノーツが見つかりませんでした');return}
  const src=c.createBufferSource(),mg=c.createGain();mg.gain.value=S.bgmVol;src.buffer=buf;src.connect(mg);mg.connect(c.destination);
  down.clear();const startAt=c.currentTime+1.8;src.start(startAt);
@@ -567,6 +571,8 @@ const BUILTIN=[['s1','Cool tone',32,107.1],['s2','As usual',63,91.4],['s3','A re
  .map(([id,title,pv,dur],i)=>({id,title,artist:'BEPHORIA Original',url:'songs/'+id+'.mp3',jkUrl:'jk/'+id+'.webp',pv,dur,builtin:true,added:i}));
 // 譜面エディタで作った譜面（このブラウザに保存）。{曲ID:{難易度:{notes}}}
 const CUSTOM=()=>LS('bephoria-charts',{});
+// 曲ごとのずれ（ミリ秒）。＋でノーツが遅く来る
+const SOFS=()=>LS('bephoria-songofs',{});
 const LS=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
 const LSset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let songs=[...BUILTIN],RT={},canSave=true,tab='all';
@@ -617,7 +623,8 @@ function renderDetail(){const s=song(),r=rt(s.id),j=jk(s);
  $('bCombo').textContent=b?b.combo:'–';$('bRate').textContent=b?b.rate.toFixed(2)+'%':'–';
  $('bRank').innerHTML=b?'<img src="ui/'+RANKIMG[b.rank]+'.png" alt="'+esc(b.rank)+'">':'';
  $('bFull').classList.toggle('hidden',!(b&&b.full));
- $('delBtn').classList.toggle('hidden',!!s.builtin)}
+ $('delBtn').classList.toggle('hidden',!!s.builtin);
+ const so=SOFS()[s.id]||0;$('soV').textContent=(so>0?'+':'')+so+'ms'}
 let prepT=0;
 function selectSong(id,scroll){const ch=id!==cur||MUS.mode!=='pv';cur=id;LSset('bephoria-sel',{cur,diff});renderList(scroll);renderDetail();
  for(const k in RT)if(k!==id&&RT[k].buf&&!(last&&last.buf===RT[k].buf))delete RT[k].buf;
@@ -646,6 +653,7 @@ $('favBtn').onclick=()=>{const id=cur;FAV.has(id)?FAV.delete(id):FAV.add(id);LSs
 $('prevBtn').onclick=()=>step(-1);$('nextBtn').onclick=()=>step(1);
 $('rndBtn').onclick=()=>{const v=visible().filter(s=>s.id!==cur);if(v.length)selectSong(v[Math.floor(Math.random()*v.length)].id,true)};
 $('playBtn').onclick=play;
+for(const[id,dv]of[['soMinus',-10],['soPlus',10]])$(id).onclick=e=>{e.stopPropagation();const o=SOFS(),id2=song().id;o[id2]=Math.max(-1000,Math.min(1000,(o[id2]||0)+dv));if(!o[id2])delete o[id2];LSset('bephoria-songofs',o);renderDetail()};
 $('editBtn').onclick=()=>{MUS.stop(.1);location.href='editor.html?song='+encodeURIComponent(song().id)+'&d='+diff};
 $('spdQ').innerHTML=Array.from({length:26},(_,i)=>(0.5+i*.1).toFixed(1)).map(v=>'<option>'+v+'</option>').join('');
 $('spdQ').value=S.speed.toFixed(1);
