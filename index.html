@@ -572,6 +572,8 @@ const BUILTIN=[['s1','Cool tone',32,107.1],['s2','As usual',63,91.4],['s3','A re
  .map(([id,title,pv,dur],i)=>({id,title,artist:'BEPHORIA Original',url:'songs/'+id+'.mp3',jkUrl:'jk/'+id+'.webp',pv,dur,builtin:true,added:i}));
 // 譜面エディタで作った譜面（このブラウザに保存）。{曲ID:{難易度:{notes}}}
 const CUSTOM=()=>LS('bephoria-charts',{});
+// 最初から入っている譜面（charts/曲ID_難易度.json、難易度は 0=EASY〜3=EXPERT）。手元で保存した譜面があればそちらが優先
+const BCH={s1:{0:'charts/s1_0.json',1:'charts/s1_1.json',2:'charts/s1_2.json',3:'charts/s1_3.json'}};
 const LS=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
 const LSset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let songs=[...BUILTIN],RT={},canSave=true,tab='all';
@@ -594,11 +596,12 @@ function jk(s){const r=rt(s.id);if(s.jkUrl)return{style:'background-image:url('+
  const h=hue((s.title||'')+s.id);
  return{style:'background:linear-gradient(140deg,hsl('+h+' 75% 82%),hsl('+((h+50)%360)+' 62% 66%) 55%,hsl('+((h+110)%360)+' 50% 46%))',inner:'<i>'+esc((s.title||'?').trim().charAt(0).toUpperCase())+'</i>'}}
 function level(ch){const n=ch.notes;if(!n||n.length<2)return 1;const span=Math.max(20,n[n.length-1].t-n[0].t);
- const w=n.reduce((a,x)=>a+(x.len>0?1.6:1)+(x.lane>=4?.3:0),0);return Math.max(1,Math.min(15,Math.round(w/span*2.4)))}
+ const w=n.reduce((a,x)=>a+(x.len>0?1.6:1)+(x.lane>=4?.3:0),0);return Math.max(1,Math.min(15,Math.round(w/span*1.42)))}
 async function prepare(s){const r=rt(s.id);
  if(!r.buf){const ab=s.url?await (await fetch(s.url)).arrayBuffer():await s.audio.arrayBuffer();r.buf=await ac().decodeAudioData(ab)}
  const hand=s.chart&&Array.isArray(s.chart.notes)?s.chart:null,cu=CUSTOM()[s.id]||{};r.custom={};
- for(let d=0;d<4;d++)if(!r.charts[d]){const c=cu[d]&&Array.isArray(cu[d].notes)&&cu[d].notes.length?cu[d]:null;r.custom[d]=!!c;
+ for(let d=0;d<4;d++)if(!r.charts[d]){let c=cu[d]&&Array.isArray(cu[d].notes)&&cu[d].notes.length?cu[d]:null;r.custom[d]=!!c;
+  if(!c&&BCH[s.id]&&BCH[s.id][d]){try{const j=await (await fetch(BCH[s.id][d])).json();if(Array.isArray(j.notes)&&j.notes.length)c=j}catch(e){}}
   r.charts[d]=c||(d===1&&hand?hand:autoChart(r.buf,d,s.bpm||0));r.lv[d]=level(r.charts[d])}
  r.dur=r.buf.duration;return r}
 

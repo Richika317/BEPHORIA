@@ -104,6 +104,8 @@ const cv=$('cv'),g=cv.getContext('2d');
 // BPM と最初の拍（ms）は曲から推定した初期値。ずれていたら画面上で直せる
 const BUILTIN=[['s1','Cool tone',176.38,331],['s2','As usual',173.99,0],['s3','A refreshing landscape',107.49,110],['s4','Beyond the Sky',181.85,232],['s5','Continued notes',172.87,163]].map(([id,title,bpm,ofs])=>({id,title,bpm,ofs,url:'songs/'+id+'.mp3',builtin:true}));
 const DIFFS=['EASY','NORMAL','HARD','EXPERT'];
+// ゲームに最初から入っている譜面（保存した譜面も続きもないときは、これを開いて編集できる）
+const BCH={s1:{0:'charts/s1_0.json',1:'charts/s1_1.json',2:'charts/s1_2.json',3:'charts/s1_3.json'}};
 // 表示の並び：左の特殊｜D F J K｜右の特殊（中の値はゲームのレーン番号）
 const COLS=[4,0,1,2,3,5];
 const KEYS={KeyS:4,ShiftLeft:4,KeyD:0,KeyF:1,KeyJ:2,KeyK:3,KeyL:5,ShiftRight:5};
@@ -132,7 +134,10 @@ function loadChart(){const d=+$('diffSel').value,all=LS('bephoria-charts',{}),c=
  const dr=key()&&(LS('bephoria-draft',{})[key()]||{})[d];
  if(dr&&Array.isArray(dr.notes)){notes=dr.notes.map(n=>({t:+n.t,lane:n.lane|0,len:+n.len||0}));if(dr.bpm)$('bpm').value=dr.bpm;if(dr.ofs!=null)$('ofs').value=dr.ofs;dirty=true;toast('前回の続きを開きました（まだ保存していない状態です）')}
  prevB=+$('bpm').value;prevO=+$('ofs').value;updInfo();
- $('saved').textContent=dirty?'（前回の続き・未保存）':c&&c.notes&&c.notes.length?'（保存済み）':'（未保存：ゲームでは自動譜面）'}
+ $('saved').textContent=dirty?'（前回の続き・未保存）':c&&c.notes&&c.notes.length?'（保存済み）':'（未保存：ゲームでは自動譜面）';
+ if(!dirty&&!(c&&c.notes&&c.notes.length)&&key()&&BCH[key()]&&BCH[key()][d]){const k0=key();
+  fetch(BCH[k0][d]).then(r=>r.json()).then(j=>{if(key()!==k0||+$('diffSel').value!==d||notes.length||dirty||!Array.isArray(j.notes))return;
+   notes=j.notes.map(n=>({t:+n.t,lane:n.lane|0,len:+n.len||0}));if(j.bpm){$('bpm').value=j.bpm;prevB=+j.bpm}updInfo();draw();$('saved').textContent='（最初から入っている譜面）'}).catch(()=>{})}}
 // ---- 続きの自動保存（編集するたびにこのブラウザへ） ----
 let draftT=0,prevB=120,prevO=0;
 function writeDraft(){clearTimeout(draftT);draftT=setTimeout(()=>{if(!key()||!dirty)return;const all=LS('bephoria-draft',{}),d=+$('diffSel').value;all[key()]=all[key()]||{};
