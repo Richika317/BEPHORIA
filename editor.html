@@ -141,19 +141,25 @@ async function openSong(s){stop();song=s;buf=null;wave=null;curT=0;draw();toast(
 const dur=()=>buf?buf.duration:60;
 
 // ---- 再生 ----
-let lastClk=0;
+let lastClk=0,noteUpTo=0;
+// ノーツ音も音の時計で予約：曲のその位置が鳴る瞬間に鳴る（画面のずれ調整には左右されない）
+function noteClicks(){if(!playing)return;const c=actx,{at,from,r}=playing,aPos=from+(c.currentTime-at)*r,ahead=aPos+.3*r;
+ if(!$('clk').checked){noteUpTo=ahead;return}const lo=Math.max(noteUpTo,aPos-.01),ts=new Set();
+ for(const n of notes)if(n.t>lo&&n.t<=ahead)ts.add(n.t.toFixed(3));
+ for(const k of ts){const w=at+(+k-from)/r;if(w>=c.currentTime-.005)click(Math.max(c.currentTime,w))}noteUpTo=Math.max(noteUpTo,ahead)}
 // ---- メトロノーム：拍を音の時計で少し先まで予約して鳴らす（小節の頭は高い音） ----
-let metroK=null,metroOsc=[];
+let metroK=null,metroOsc=[],metroUpTo=-1;
 function metro(){if(!playing||!$('metro').checked){metroK=null;return}const c=actx,b=beat(),o=(+$('ofs').value||0)/1000,{at,from,r}=playing;
- const songAt=T=>at+(T-from)/r,ahead=nowT()+.3*r;if(metroK==null)metroK=Math.ceil((Math.max(0,nowT())-o)/b-1e-6);
- for(;;metroK++){const T=o+metroK*b;if(T>ahead||T>dur())break;if(T<0)continue;const w=songAt(T);if(w<c.currentTime-.005)continue;
+ // 予約は「音として流れている位置」を基準にする（再生位置の調整＝画面のずれには左右されない）
+ const songAt=T=>at+(T-from)/r,aPos=from+(c.currentTime-at)*r,ahead=aPos+.3*r;if(metroK==null)metroK=Math.ceil((Math.max(0,aPos,metroUpTo+.02)-o)/b-1e-6);
+ for(;;metroK++){const T=o+metroK*b;if(T>ahead||T>dur())break;if(T<0)continue;metroUpTo=T;const w=songAt(T);if(w<c.currentTime-.005)continue;
   const os=c.createOscillator(),v=c.createGain(),acc=((metroK%4)+4)%4===0;os.frequency.value=acc?1760:1180;os.type='square';
   v.gain.setValueAtTime(0,w);v.gain.linearRampToValueAtTime(acc?.22:.14,w+.002);v.gain.exponentialRampToValueAtTime(.001,w+.05);
   const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4000;os.connect(lp);lp.connect(v);v.connect(c.destination);os.start(w);os.stop(w+.06);metroOsc.push(os);if(metroOsc.length>64)metroOsc.shift()}}
 // 再生は1秒前から始める（曲の頭なら1秒の無音のあとに始まる）
 const PRE=1;
 function play(){if(!buf)return;const c=ac(),r=+$('rate').value,src=c.createBufferSource();src.buffer=buf;src.playbackRate.value=r;src.connect(c.destination);
- const from=curT-PRE,at=c.currentTime+.05;if(from<0)src.start(at-from/r,0);else src.start(at,from);playing={src,at,from,r};lastClk=from;metroK=null;$('playBtn').textContent='■ 停止';src.onended=()=>{if(playing&&playing.src===src)stop()};requestAnimationFrame(tick)}
+ const from=curT-PRE,at=c.currentTime+.05;if(from<0)src.start(at-from/r,0);else src.start(at,from);playing={src,at,from,r};lastClk=from;metroK=null;metroUpTo=-1;noteUpTo=from;$('playBtn').textContent='■ 停止';src.onended=()=>{if(playing&&playing.src===src)stop()};requestAnimationFrame(tick)}
 function stop(){if(!playing)return;try{playing.src.stop()}catch(e){}for(const o of metroOsc)try{o.stop()}catch(e){}metroOsc=[];curT=Math.max(0,Math.min(dur(),nowT()));playing=null;
  if(mark!=null&&$('markBack').checked)curT=mark;$('playBtn').textContent='▶ 再生';held.clear();draw()}
 // 聞こえている位置＝出力の遅れを引いた位置（ゲームと同じ計算）
@@ -163,10 +169,10 @@ let edOfs=+LS('bephoria-editor-ofs',0)||0;
 const nowT=()=>playing?playing.from+(actx.currentTime-playing.at-lat()-edOfs/1000)*playing.r:curT;
 function setEdOfs(v){edOfs=Math.max(-500,Math.min(500,Math.round(v)));LSset('bephoria-editor-ofs',edOfs);$('eoV').textContent=(edOfs>0?'+':'')+edOfs+'ms'}
 // ノーツ音はゲームのオプションで選んだ種類・大きさを使う
-let HB=null;function click(){const c=ac(),st=LS('beatlanes-settings',{});if(!HB||HB.type!==(st.hitType||'tap')){HB=makeHit(c,st.hitType||'tap');HB.type=st.hitType||'tap'}
- const s=c.createBufferSource(),v=c.createGain();s.buffer=HB;v.gain.value=st.hitVol!=null?Math.max(.15,st.hitVol):.8;s.connect(v);v.connect(c.destination);s.start()}
+let HB=null;function click(when){const c=ac(),st=LS('beatlanes-settings',{});if(!HB||HB.type!==(st.hitType||'tap')){HB=makeHit(c,st.hitType||'tap');HB.type=st.hitType||'tap'}
+ const s=c.createBufferSource(),v=c.createGain();s.buffer=HB;v.gain.value=st.hitVol!=null?Math.max(.15,st.hitVol):.8;s.connect(v);v.connect(c.destination);s.start(when||0);if(when){metroOsc.push(s);if(metroOsc.length>96)metroOsc.shift()}}
 function tick(){if(!playing)return;const t=nowT();metro();
- if($('clk').checked){if(notes.some(n=>n.t>lastClk&&n.t<=t))click()}lastClk=t;
+ noteClicks();
  curT=t;draw();requestAnimationFrame(tick)}
 
 // ---- 時間と格子 ----
@@ -275,13 +281,13 @@ $('markSet').onclick=()=>{mark=Math.max(0,playing?snapT(nowT()):curT);toast('開
 $('markGo').onclick=()=>{if(mark==null){toast('先に「ここを開始位置に」を押してください');return}jump(mark)};
 $('rate').onchange=()=>{if(playing){stop();play()}};
 $('zoom').oninput=e=>{zoom=+e.target.value;draw()};
-for(const id of ['bpm','ofs','snap'])$(id).addEventListener('input',draw);
+for(const id of ['bpm','ofs','snap'])$(id).addEventListener('input',()=>{metroK=null;draw()});
 $('undoBtn').onclick=doUndo;
 // ノーツ音の種類（ゲームの設定と共通）
 $('clkType').innerHTML=HIT_TYPES.map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('');$('clkType').value=LS('beatlanes-settings',{}).hitType||'tap';
 $('clkType').onchange=e=>{const st=LS('beatlanes-settings',{});st.hitType=e.target.value;LSset('beatlanes-settings',st);click()};
 function shiftAll(sign){if(!notes.length){toast('ノーツがありません');return}const d=sign*Math.abs(+$('shAmt').value||10)/1000;push();notes.forEach(n=>n.t=Math.max(0,n.t+d));
- $('ofs').value=Math.round((+$('ofs').value||0)+d*1000);updInfo();draw();toast('全体を'+(d>0?'遅く':'早く')+Math.abs(Math.round(d*1000))+'ms ずらしました（格子も一緒に動きます）')}
+ $('ofs').value=Math.round((+$('ofs').value||0)+d*1000);metroK=null;updInfo();draw();toast('全体を'+(d>0?'遅く':'早く')+Math.abs(Math.round(d*1000))+'ms ずらしました（格子も一緒に動きます）')}
 $('eoM').onclick=()=>setEdOfs(edOfs-5);$('eoP').onclick=()=>setEdOfs(edOfs+5);setEdOfs(edOfs);
 $('shM').onclick=()=>shiftAll(-1);$('shP').onclick=()=>shiftAll(1);
 $('clearBtn').onclick=()=>{if(!notes.length)return;push();notes=[];updInfo();draw();toast('全部消しました（元に戻すで戻せます）')};
