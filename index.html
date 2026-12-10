@@ -275,7 +275,8 @@ textarea.fi{height:140px;padding:8px;font:12px/1.4 ui-monospace,monospace}
  <label for="spdIn">ハイスピード：<b id="spdV"></b></label><input type="range" id="spdIn" min="0.5" max="3" step="0.1">
  <label for="bgmIn">音楽の音量：<b id="bgmV"></b></label><input type="range" id="bgmIn" min="0" max="1" step="0.05">
  <label for="seIn">ボタンの効果音：<b id="seV"></b></label><input type="range" id="seIn" min="0" max="1" step="0.05">
- <label for="hitIn">ノーツを叩いた音：<b id="hitV"></b></label><input type="range" id="hitIn" min="0" max="1" step="0.05">
+ <label for="hitType">ノーツを叩いた音の種類</label><select class="fi" id="hitType"></select>
+ <label for="hitIn">ノーツを叩いた音の大きさ：<b id="hitV"></b></label><input type="range" id="hitIn" min="0" max="1" step="0.05">
  <label for="offIn">判定オフセット：<b id="offV"></b>（FAST が多いなら −、SLOW が多いなら ＋ へ。リザルト画面の「自動で合わせる」で自動調整もできます）</label><input type="range" id="offIn" min="-400" max="400" step="5">
  <label>操作</label>
  <div class="keys"><div class="k f">S<br>左Shift</div><div class="k">D</div><div class="k">F</div><div class="k">J</div><div class="k">K</div><div class="k f">L<br>右Shift</div></div>
@@ -312,6 +313,7 @@ textarea.fi{height:140px;padding:8px;font:12px/1.4 ui-monospace,monospace}
 <div class="modal hidden" id="busy" aria-live="polite"><div style="display:grid;place-items:center;gap:10px;color:#fff;font-weight:700;text-shadow:0 1px 6px rgba(40,30,90,.6)"><img class="spin" src="ui/ring.png" alt=""><span id="busyT">準備中…</span></div></div>
 <div id="toast" role="status"></div>
 
+<script src="hit.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -337,7 +339,7 @@ const has=k=>!!IMG[k];
 let actx=null,G=null,last=null;
 
 // ---------- 設定 ----------
-const S={speed:1.3,offset:0,skin:'white',bgmVol:.7,seVol:.7,hitVol:.8};
+const S={speed:1.3,offset:0,skin:'white',bgmVol:.7,seVol:.7,hitVol:.8,hitType:'tap'};
 try{Object.assign(S,JSON.parse(localStorage.getItem('beatlanes-settings')||'{}'))}catch(e){}
 const saveS=()=>{try{localStorage.setItem('beatlanes-settings',JSON.stringify(S))}catch(e){}};
 const showS=()=>{$('spdV').textContent=S.speed.toFixed(1);$('offV').textContent=(S.offset>0?'+':'')+S.offset+'ms'};
@@ -713,10 +715,13 @@ function finish(quit){
 const SND={};
 function mkBuf(dur,fn){const c=ac(),sr=c.sampleRate,n=Math.floor(sr*dur),b=c.createBuffer(1,n,sr),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=fn(i/sr);return b}
 function initSnd(){if(SND.hit)return;
- SND.hit=mkBuf(.07,t=>{const e=Math.exp(-t*85);return(Math.sin(2*Math.PI*2350*t)*.45+Math.sin(2*Math.PI*3900*t)*.22+(Math.random()*2-1)*Math.exp(-t*300)*.7)*e*(t<.0008?t/.0008:1)});
+ SND.hit=makeHit(ac(),S.hitType);
  SND.ui=mkBuf(.25,t=>(Math.sin(2*Math.PI*1318.5*t)*Math.exp(-t*22)*.45+Math.sin(2*Math.PI*1975.5*t)*Math.exp(-t*30)*.25)*(t<.004?t/.004:1));
  SND.ok=mkBuf(.5,t=>{const a=Math.sin(2*Math.PI*1046.5*t)*Math.exp(-t*12),b=t>.08?Math.sin(2*Math.PI*1568*(t-.08))*Math.exp(-(t-.08)*9):0;return(a*.38+b*.42)*(t<.004?t/.004:1)});
 }
+$('hitType').innerHTML=HIT_TYPES.map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('');
+if(!HIT_TYPES.some(x=>x[0]===S.hitType))S.hitType='tap';$('hitType').value=S.hitType;
+$('hitType').onchange=e=>{S.hitType=e.target.value;saveS();if(SND.hit)SND.hit=makeHit(ac(),S.hitType);sfx('hit')};
 function sfx(name){const v=name==='hit'?S.hitVol:S.seVol;if(!(v>0))return;try{const c=ac();initSnd();const s=c.createBufferSource(),g=c.createGain();s.buffer=SND[name];g.gain.value=v;s.connect(g);g.connect(c.destination);s.start()}catch(e){}}
 const MUS={el:null,g:null,mode:null,loop:null,tok:0,
  init(){if(this.el)return true;try{const c=ac();this.el=new Audio();this.el.preload='auto';this.lv=0;this.el.volume=0;

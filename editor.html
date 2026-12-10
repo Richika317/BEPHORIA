@@ -86,6 +86,7 @@ footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;backgr
  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button id="jCopy">コピー</button><button id="jLoad">読み込む</button><button id="jClose">閉じる</button></div>
 </div></div>
 <div id="toast" role="status"></div>
+<script src="hit.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -146,7 +147,9 @@ const lat=()=>actx?(actx.outputLatency||actx.baseLatency||0):0;
 let edOfs=+LS('bephoria-editor-ofs',0)||0;
 const nowT=()=>playing?playing.from+(actx.currentTime-playing.at-lat()-edOfs/1000)*playing.r:curT;
 function setEdOfs(v){edOfs=Math.max(-500,Math.min(500,Math.round(v)));LSset('bephoria-editor-ofs',edOfs);$('eoV').textContent=(edOfs>0?'+':'')+edOfs+'ms'}
-function click(){const c=ac(),o=c.createOscillator(),v=c.createGain();o.frequency.value=2400;v.gain.setValueAtTime(.25,c.currentTime);v.gain.exponentialRampToValueAtTime(.001,c.currentTime+.05);o.connect(v);v.connect(c.destination);o.start();o.stop(c.currentTime+.06)}
+// ノーツ音はゲームのオプションで選んだ種類・大きさを使う
+let HB=null;function click(){const c=ac(),st=LS('beatlanes-settings',{});if(!HB||HB.type!==(st.hitType||'tap')){HB=makeHit(c,st.hitType||'tap');HB.type=st.hitType||'tap'}
+ const s=c.createBufferSource(),v=c.createGain();s.buffer=HB;v.gain.value=st.hitVol!=null?Math.max(.15,st.hitVol):.8;s.connect(v);v.connect(c.destination);s.start()}
 function tick(){if(!playing)return;const t=nowT();
  if($('clk').checked){if(notes.some(n=>n.t>lastClk&&n.t<=t))click()}lastClk=t;
  curT=t;draw();requestAnimationFrame(tick)}
