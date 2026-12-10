@@ -54,6 +54,7 @@ footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;backgr
  <div class="grp"><button id="playBtn" class="pri">▶ 再生</button><select id="rate" aria-label="再生速度"><option value="1">×1</option><option value="0.75">×0.75</option><option value="0.5">×0.5</option></select><label class="ck"><input type="checkbox" id="clk" checked>ノーツ音</label><label class="ck"><input type="checkbox" id="rec">キーで録音</label></div>
  <div class="grp"><span>拡大</span><input type="range" id="zoom" min="80" max="900" value="260" aria-label="拡大"></div>
  <div class="grp"><label class="ck" title="両端レーンの短いノーツを左右同時に置く"><input type="checkbox" id="fxRule" checked>両端は同時押し</label></div>
+ <div class="grp" title="再生中の画面と音のずれを合わせる（この端末の設定。譜面は変わらない）。再生中に [ ] キーでも調整できます"><span>再生位置</span><button id="eoM" aria-label="再生位置を早く">−</button><b id="eoV" style="min-width:52px;text-align:center;font:400 14px Marcellus,serif">0ms</b><button id="eoP" aria-label="再生位置を遅く">＋</button></div>
  <div class="grp" title="譜面全体を前後に動かす（音とずれているとき）"><span>全体をずらす</span><button id="shM" aria-label="全体を早く">−</button><input type="number" id="shAmt" value="10" step="1" min="1" aria-label="ずらす量（ミリ秒）"><span>ms</span><button id="shP" aria-label="全体を遅く">＋</button></div>
  <div class="grp"><button id="undoBtn" title="Ctrl+Z">元に戻す</button><button id="clearBtn">全消去</button></div>
  <div class="grp"><button id="saveBtn" class="pri">保存</button><button id="testBtn">ゲームで試す</button><button id="jsonBtn">JSON</button></div>
@@ -70,7 +71,8 @@ footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;backgr
   <p><kbd>Space</kbd> 再生／停止　ホイールで時間を移動　<kbd>Ctrl</kbd>+ホイールで拡大　<kbd>Ctrl</kbd>+<kbd>Z</kbd> 元に戻す</p>
   <p>「キーで録音」をオンにすると、再生中に <kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> で叩いた位置にノーツが入ります（押し続けると長押し）。遅めの再生速度がおすすめです。</p>
   <h2>ずれを直す</h2>
-  <p>ノーツが音より早い・遅いときは「全体をずらす」で全部まとめて動かせます（＋で遅く）。ゲームの曲選択の「ずれ」は、譜面を変えずにその曲だけ再生位置を合わせます。端末全体の遅れはオプションの「判定オフセット」で。</p>
+  <p><b>再生位置</b>：再生中、判定ラインと音がずれて聞こえるときに使います（＋で画面が遅れる）。再生しながら <kbd>[</kbd> <kbd>]</kbd> で5msずつ合わせられます。この端末の設定で、譜面は変わりません。</p>
+  <p><b>全体をずらす</b>：置いたノーツを全部まとめて前後に動かします（＋で遅く）。</p>
   <h2>保存</h2>
   <p>「保存」でこのブラウザに保存され、ゲームでその曲・難易度を遊ぶとこの譜面になります（曲選択で Lv の横に ✎）。中身が空のまま保存すると自動譜面に戻ります。</p>
   <p>ほかの端末へ持っていくときは「JSON」でコピーしてください。</p>
@@ -135,7 +137,10 @@ function play(){if(!buf)return;const c=ac(),r=+$('rate').value,src=c.createBuffe
 function stop(){if(!playing)return;try{playing.src.stop()}catch(e){}curT=Math.min(dur(),nowT());playing=null;$('playBtn').textContent='▶ 再生';held.clear();draw()}
 // 聞こえている位置＝出力の遅れを引いた位置（ゲームと同じ計算）
 const lat=()=>actx?(actx.outputLatency||actx.baseLatency||0):0;
-const nowT=()=>playing?playing.from+Math.max(0,actx.currentTime-playing.at-lat())*playing.r:curT;
+// 再生位置の調整（ミリ秒）：＋で画面の再生位置が遅れる＝音に対してノーツが早く見えるときに＋
+let edOfs=+LS('bephoria-editor-ofs',0)||0;
+const nowT=()=>playing?Math.max(0,playing.from+(actx.currentTime-playing.at-lat()-edOfs/1000)*playing.r):curT;
+function setEdOfs(v){edOfs=Math.max(-500,Math.min(500,Math.round(v)));LSset('bephoria-editor-ofs',edOfs);$('eoV').textContent=(edOfs>0?'+':'')+edOfs+'ms'}
 function click(){const c=ac(),o=c.createOscillator(),v=c.createGain();o.frequency.value=2400;v.gain.setValueAtTime(.25,c.currentTime);v.gain.exponentialRampToValueAtTime(.001,c.currentTime+.05);o.connect(v);v.connect(c.destination);o.start();o.stop(c.currentTime+.06)}
 function tick(){if(!playing)return;const t=nowT();
  if($('clk').checked){if(notes.some(n=>n.t>lastClk&&n.t<=t))click()}lastClk=t;
@@ -218,6 +223,7 @@ const held=new Map();
 addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)&&e.code!=='Space')return;
  if(e.code==='Space'){if(document.activeElement.tagName==='INPUT'&&document.activeElement.type!=='range'&&document.activeElement.type!=='checkbox')return;e.preventDefault();playing?stop():play();return}
  if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();doUndo();return}
+ if(e.code==='BracketLeft'||e.code==='BracketRight'){e.preventDefault();setEdOfs(edOfs+(e.code==='BracketRight'?5:-5));toast('再生位置 '+(edOfs>0?'+':'')+edOfs+'ms');return}
  const l=KEYS[e.code];if(l==null||!playing||!$('rec').checked)return;e.preventDefault();if(e.repeat||held.has(l))return;
  held.set(l,snapT(nowT()))});
 addEventListener('keyup',e=>{const l=KEYS[e.code];if(l==null||!held.has(l))return;const t=held.get(l);held.delete(l);
@@ -232,6 +238,7 @@ for(const id of ['bpm','ofs','snap'])$(id).addEventListener('input',draw);
 $('undoBtn').onclick=doUndo;
 function shiftAll(sign){if(!notes.length){toast('ノーツがありません');return}const d=sign*Math.abs(+$('shAmt').value||10)/1000;push();notes.forEach(n=>n.t=Math.max(0,n.t+d));
  $('ofs').value=Math.round((+$('ofs').value||0)+d*1000);updInfo();draw();toast('全体を'+(d>0?'遅く':'早く')+Math.abs(Math.round(d*1000))+'ms ずらしました（格子も一緒に動きます）')}
+$('eoM').onclick=()=>setEdOfs(edOfs-5);$('eoP').onclick=()=>setEdOfs(edOfs+5);setEdOfs(edOfs);
 $('shM').onclick=()=>shiftAll(-1);$('shP').onclick=()=>shiftAll(1);
 $('clearBtn').onclick=()=>{if(!notes.length)return;push();notes=[];updInfo();draw();toast('全部消しました（元に戻すで戻せます）')};
 $('saveBtn').onclick=save;
