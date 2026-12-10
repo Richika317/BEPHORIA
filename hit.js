@@ -1,6 +1,6 @@
 // ノーツを叩いた音（ゲームとエディタで共通）。すべてその場で合成する
 window.HIT_TYPES=[
- ['tap','タンッ（打撃）'],['dry','カッ（乾いた）'],['dry2','カッ（乾いた・硬め）'],['dry3','カッ（乾いた・軽め）'],['clap','パンッ（手拍子）'],['kick','ドンッ（太鼓）'],['snare','タッ（スネア）'],
+ ['tap','タンッ（打撃）'],['sharp','カッ（明るく鋭い）'],['dry','カッ（乾いた）'],['dry2','カッ（乾いた・硬め）'],['dry3','カッ（乾いた・軽め）'],['clap','パンッ（手拍子）'],['kick','ドンッ（太鼓）'],['snare','タッ（スネア）'],
  ['rim','カンッ（リムショット）'],['hat','チッ（ハイハット）'],['tamb','シャン（タンバリン）'],['shaker','シャッ（シェイカー）'],
  ['wood','コッ（ウッドブロック）'],['knock','コツン（ノック）'],['cowbell','カンッ（カウベル）'],['tom','トンッ（タム）'],
  ['pop','ポンッ（ポップ）'],['drop','ポチャ（水滴）'],['bell','チーン（ベル）'],['glass','キンッ（グラス）'],
@@ -8,7 +8,7 @@ window.HIT_TYPES=[
  ['click','カッ（前の音）']
 ];
 window.makeHit=function(ctx,type){
- const LEN={dry:.05,dry2:.05,dry3:.04,kick:.24,tom:.22,bell:.45,glass:.35,chime:.35,coin:.3,tamb:.22,cowbell:.2,drop:.18,laser:.16};
+ const LEN={sharp:.07,dry:.05,dry2:.05,dry3:.04,kick:.24,tom:.22,bell:.45,glass:.35,chime:.35,coin:.3,tamb:.22,cowbell:.2,drop:.18,laser:.16};
  const sr=ctx.sampleRate,len=Math.floor(sr*(LEN[type]||.16)),b=ctx.createBuffer(1,len,sr),d=b.getChannelData(0);
  const P=[0,0,0,0,0,0];let pn=0,b1=0,b2=0,lp=0;
  const noise=()=>Math.random()*2-1;
@@ -20,6 +20,8 @@ window.makeHit=function(ctx,type){
  for(let i=0;i<len;i++){const t=i/sr;let v=0;
   switch(type){
    // 乾いたカッ：響きを残さない、ごく短い帯域ノイズ＋すぐ止まる芯
+   // 明るく鋭いカッ：高い帯域のアタック＋少し下がる短い高音＋ごく短い芯。残響なし
+   case 'sharp':{const n=noise();b1+=.85*(n-b1);v=(n-b1)*E(t,330)*1.3+osc(0,2500-500*(1-E(t,80)))*E(t,95)*.55+osc(1,5200)*E(t,260)*.25+osc(2,950)*E(t,150)*.3;break}
    case 'dry':v=band(.55)*E(t,260)*1.6+osc(0,2900)*E(t,220)*.35+hp()*E(t,900)*.4;break;
    case 'dry2':v=band(.7)*E(t,320)*1.4+osc(0,3600)*E(t,260)*.45+osc(1,1400)*E(t,200)*.25+hp()*E(t,1200)*.5;break;
    case 'dry3':v=hp()*E(t,380)*.9+band(.8)*E(t,300)*.8;break;
