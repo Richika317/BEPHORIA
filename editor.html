@@ -51,7 +51,7 @@ footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;backgr
  <div class="grp"><span>難易度</span><select id="diffSel" aria-label="難易度"><option value="0">EASY</option><option value="1">NORMAL</option><option value="2">HARD</option><option value="3">EXPERT</option></select></div>
  <div class="grp"><span>BPM</span><input type="number" id="bpm" min="40" max="400" step="0.01" value="120" aria-label="BPM"><button id="tapBpm" title="再生中に拍に合わせて何度か押す">タップ</button><span>頭</span><input type="number" id="ofs" step="1" value="0" aria-label="最初の拍の位置（ミリ秒）" title="最初の拍の位置（ミリ秒）"></div>
  <div class="grp"><span>スナップ</span><select id="snap" aria-label="スナップ"><option value="1">1/4</option><option value="2">1/8</option><option value="3">1/12</option><option value="4" selected>1/16</option><option value="6">1/24</option><option value="8">1/32</option><option value="0">なし</option></select></div>
- <div class="grp"><button id="playBtn" class="pri">▶ 再生</button><select id="rate" aria-label="再生速度"><option value="1">×1</option><option value="0.75">×0.75</option><option value="0.5">×0.5</option></select><label class="ck"><input type="checkbox" id="clk" checked>ノーツ音</label><label class="ck"><input type="checkbox" id="rec">キーで録音</label></div>
+ <div class="grp"><button id="playBtn" class="pri">▶ 再生</button><select id="rate" aria-label="再生速度"><option value="1">×1</option><option value="0.75">×0.75</option><option value="0.5">×0.5</option></select><label class="ck"><input type="checkbox" id="clk" checked>ノーツ音</label><select id="clkType" aria-label="ノーツ音の種類"></select><label class="ck"><input type="checkbox" id="rec">キーで録音</label></div>
  <div class="grp"><span>拡大</span><input type="range" id="zoom" min="80" max="900" value="260" aria-label="拡大"></div>
  <div class="grp"><label class="ck" title="両端レーンの短いノーツを左右同時に置く"><input type="checkbox" id="fxRule" checked>両端は同時押し</label></div>
  <div class="grp" title="再生中の画面と音のずれを合わせる（この端末の設定。譜面は変わらない）。再生中に [ ] キーでも調整できます"><span>再生位置</span><button id="eoM" aria-label="再生位置を早く">−</button><b id="eoV" style="min-width:52px;text-align:center;font:400 14px Marcellus,serif">0ms</b><button id="eoP" aria-label="再生位置を遅く">＋</button></div>
@@ -244,6 +244,9 @@ $('rate').onchange=()=>{if(playing){stop();play()}};
 $('zoom').oninput=e=>{zoom=+e.target.value;draw()};
 for(const id of ['bpm','ofs','snap'])$(id).addEventListener('input',draw);
 $('undoBtn').onclick=doUndo;
+// ノーツ音の種類（ゲームの設定と共通）
+$('clkType').innerHTML=HIT_TYPES.map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join('');$('clkType').value=LS('beatlanes-settings',{}).hitType||'tap';
+$('clkType').onchange=e=>{const st=LS('beatlanes-settings',{});st.hitType=e.target.value;LSset('beatlanes-settings',st);click()};
 function shiftAll(sign){if(!notes.length){toast('ノーツがありません');return}const d=sign*Math.abs(+$('shAmt').value||10)/1000;push();notes.forEach(n=>n.t=Math.max(0,n.t+d));
  $('ofs').value=Math.round((+$('ofs').value||0)+d*1000);updInfo();draw();toast('全体を'+(d>0?'遅く':'早く')+Math.abs(Math.round(d*1000))+'ms ずらしました（格子も一緒に動きます）')}
 $('eoM').onclick=()=>setEdOfs(edOfs-5);$('eoP').onclick=()=>setEdOfs(edOfs+5);setEdOfs(edOfs);
