@@ -32,7 +32,8 @@ main{flex:1;position:relative;display:flex;min-height:0}
 #side p{margin:0 0 8px;line-height:1.6}
 #side kbd{display:inline-block;min-width:20px;padding:0 4px;border:1px solid #cfc8e6;border-bottom-width:2px;border-radius:4px;background:#fff;font:700 11px Marcellus,serif;color:var(--ink);text-align:center}
 .stat{font:400 15px Marcellus,serif;color:var(--ink)}
-footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;background:#fff;border-top:2px solid var(--line)}
+footer .nav{display:flex;align-items:center;gap:4px;flex-wrap:wrap}footer .nav input[type=number]{width:58px}
+footer{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;background:#fff;border-top:2px solid var(--line)}
 #seek{flex:1;accent-color:#df5a9b}
 #time{font:15px Marcellus,serif;min-width:110px;text-align:right}
 #toast{position:fixed;left:50%;bottom:64px;transform:translate(-50%,20px);z-index:30;padding:9px 16px;border-radius:20px;background:rgba(58,55,103,.94);color:#fff;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90vw;text-align:center}
@@ -41,7 +42,9 @@ footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;backgr
 #jsonDlg{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(50,44,96,.35);padding:14px}
 #jsonDlg>div{width:min(560px,100%);background:#fff;border:2px solid var(--line);border-radius:14px;padding:16px}
 #jsonDlg textarea{width:100%;height:200px;font:12px/1.4 ui-monospace,monospace;border:1px solid #d9cfae;border-radius:8px;padding:8px}
-@media (max-width:820px){#side{display:none}header h1 small{display:none}}
+input[type=checkbox]{flex:none;width:16px;height:16px;margin:0}
+@media (max-width:820px){#side{display:none}header h1 small{display:none}
+ header,footer{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}header .grp,footer .nav,footer button{flex:none}#seek{flex:none;width:180px}#time{flex:none}}
 </style>
 </head>
 <body>
@@ -51,7 +54,7 @@ footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;backgr
  <div class="grp"><span>難易度</span><select id="diffSel" aria-label="難易度"><option value="0">EASY</option><option value="1">NORMAL</option><option value="2">HARD</option><option value="3">EXPERT</option></select></div>
  <div class="grp"><span>BPM</span><input type="number" id="bpm" min="40" max="400" step="0.01" value="120" aria-label="BPM"><button id="tapBpm" title="再生中に拍に合わせて何度か押す">タップ</button><span>頭</span><input type="number" id="ofs" step="1" value="0" aria-label="最初の拍の位置（ミリ秒）" title="最初の拍の位置（ミリ秒）"></div>
  <div class="grp"><span>スナップ</span><select id="snap" aria-label="スナップ"><option value="1">1/4</option><option value="2">1/8</option><option value="3">1/12</option><option value="4" selected>1/16</option><option value="6">1/24</option><option value="8">1/32</option><option value="0">なし</option></select></div>
- <div class="grp"><button id="playBtn" class="pri">▶ 再生</button><select id="rate" aria-label="再生速度"><option value="1">×1</option><option value="0.75">×0.75</option><option value="0.5">×0.5</option></select><label class="ck"><input type="checkbox" id="clk" checked>ノーツ音</label><select id="clkType" aria-label="ノーツ音の種類"></select><label class="ck"><input type="checkbox" id="rec">キーで録音</label></div>
+ <div class="grp"><button id="playBtn" class="pri">▶ 再生</button><select id="rate" aria-label="再生速度"><option value="1">×1</option><option value="0.75">×0.75</option><option value="0.5">×0.5</option></select><label class="ck"><input type="checkbox" id="metro">メトロノーム</label><label class="ck"><input type="checkbox" id="clk" checked>ノーツ音</label><select id="clkType" aria-label="ノーツ音の種類"></select><label class="ck"><input type="checkbox" id="rec">キーで録音</label></div>
  <div class="grp"><span>拡大</span><input type="range" id="zoom" min="80" max="900" value="260" aria-label="拡大"></div>
  <div class="grp"><label class="ck" title="両端レーンの短いノーツを左右同時に置く"><input type="checkbox" id="fxRule" checked>両端は同時押し</label></div>
  <div class="grp" title="再生中の画面と音のずれを合わせる（この端末の設定。譜面は変わらない）。再生中に [ ] キーでも調整できます"><span>再生位置</span><button id="eoM" aria-label="再生位置を早く">−</button><b id="eoV" style="min-width:52px;text-align:center;font:400 14px Marcellus,serif">0ms</b><button id="eoP" aria-label="再生位置を遅く">＋</button></div>
@@ -68,7 +71,7 @@ footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;backgr
   <p>空いたところを<b>クリック</b>でノーツ。<b>上へドラッグ</b>で長押し。ノーツをクリックで消す（右クリックでも消える）。</p>
   <p>両端のレーンは、短いノーツを置くと<b>左右同時</b>に置かれます。長押しは片側だけでも置けます（「両端は同時押し」を外すと自由に置けます）。</p>
   <h2>操作</h2>
-  <p><kbd>Space</kbd> 再生／停止（今の位置の1秒前から流れます）　ホイールで時間を移動　<kbd>Ctrl</kbd>+ホイールで拡大　<kbd>Ctrl</kbd>+<kbd>Z</kbd> 元に戻す</p>
+  <p><kbd>Space</kbd> 再生／停止（今の位置の1秒前から流れます）　<kbd>Home</kbd> 先頭　<kbd>PageUp</kbd>/<kbd>PageDown</kbd> 1小節戻る／進む　<kbd>M</kbd> ここを開始位置に　<kbd>B</kbd> 開始位置へ　ホイールで時間を移動　<kbd>Ctrl</kbd>+ホイールで拡大　<kbd>Ctrl</kbd>+<kbd>Z</kbd> 元に戻す</p>
   <p>「キーで録音」をオンにすると、再生中に <kbd>S</kbd><kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> で叩いた位置にノーツが入ります（押し続けると長押し）。遅めの再生速度がおすすめです。</p>
   <h2>ずれを直す</h2>
   <p><b>再生位置</b>：再生中、判定ラインと音がずれて聞こえるときに使います（＋で画面が遅れる）。再生しながら <kbd>[</kbd> <kbd>]</kbd> で5msずつ合わせられます。この端末の設定で、譜面は変わりません。</p>
@@ -78,7 +81,10 @@ footer{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;backgr
   <p>ほかの端末へ持っていくときは「JSON」でコピーしてください。</p>
  </aside>
 </main>
-<footer><button id="backBtn">← ゲームへ</button><input type="range" id="seek" min="0" max="100" step="0.01" value="0" aria-label="再生位置"><span id="time">0:00.00</span></footer>
+<footer><button id="backBtn">← ゲームへ</button>
+ <div class="nav"><button id="goTop" title="Home">先頭</button><button id="barPrev" title="PageUp">◀ 1小節</button><button id="barNext" title="PageDown">1小節 ▶</button><input type="number" id="barIn" min="1" value="1" aria-label="小節番号"><button id="barGo">小節へ</button></div>
+ <div class="nav"><button id="markSet" title="M">ここを開始位置に</button><button id="markGo" title="B">開始位置へ</button><label class="ck"><input type="checkbox" id="markBack" checked>停止したら開始位置へ戻る</label></div>
+ <input type="range" id="seek" min="0" max="100" step="0.01" value="0" aria-label="再生位置"><span id="time">0:00.00</span></footer>
 <div id="jsonDlg" class="hidden"><div>
  <b>譜面JSON</b>
  <p style="margin:4px 0 8px;font-size:12px;color:var(--dim)">コピーして保管できます。貼り付けて「読み込む」で戻せます。</p>
@@ -136,11 +142,20 @@ const dur=()=>buf?buf.duration:60;
 
 // ---- 再生 ----
 let lastClk=0;
+// ---- メトロノーム：拍を音の時計で少し先まで予約して鳴らす（小節の頭は高い音） ----
+let metroK=null,metroOsc=[];
+function metro(){if(!playing||!$('metro').checked){metroK=null;return}const c=actx,b=beat(),o=(+$('ofs').value||0)/1000,{at,from,r}=playing;
+ const songAt=T=>at+(T-from)/r,ahead=nowT()+.3*r;if(metroK==null)metroK=Math.ceil((Math.max(0,nowT())-o)/b-1e-6);
+ for(;;metroK++){const T=o+metroK*b;if(T>ahead||T>dur())break;if(T<0)continue;const w=songAt(T);if(w<c.currentTime-.005)continue;
+  const os=c.createOscillator(),v=c.createGain(),acc=((metroK%4)+4)%4===0;os.frequency.value=acc?1760:1180;os.type='square';
+  v.gain.setValueAtTime(0,w);v.gain.linearRampToValueAtTime(acc?.22:.14,w+.002);v.gain.exponentialRampToValueAtTime(.001,w+.05);
+  const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4000;os.connect(lp);lp.connect(v);v.connect(c.destination);os.start(w);os.stop(w+.06);metroOsc.push(os);if(metroOsc.length>64)metroOsc.shift()}}
 // 再生は1秒前から始める（曲の頭なら1秒の無音のあとに始まる）
 const PRE=1;
 function play(){if(!buf)return;const c=ac(),r=+$('rate').value,src=c.createBufferSource();src.buffer=buf;src.playbackRate.value=r;src.connect(c.destination);
- const from=curT-PRE,at=c.currentTime+.05;if(from<0)src.start(at-from/r,0);else src.start(at,from);playing={src,at,from,r};lastClk=from;$('playBtn').textContent='■ 停止';src.onended=()=>{if(playing&&playing.src===src)stop()};requestAnimationFrame(tick)}
-function stop(){if(!playing)return;try{playing.src.stop()}catch(e){}curT=Math.max(0,Math.min(dur(),nowT()));playing=null;$('playBtn').textContent='▶ 再生';held.clear();draw()}
+ const from=curT-PRE,at=c.currentTime+.05;if(from<0)src.start(at-from/r,0);else src.start(at,from);playing={src,at,from,r};lastClk=from;metroK=null;$('playBtn').textContent='■ 停止';src.onended=()=>{if(playing&&playing.src===src)stop()};requestAnimationFrame(tick)}
+function stop(){if(!playing)return;try{playing.src.stop()}catch(e){}for(const o of metroOsc)try{o.stop()}catch(e){}metroOsc=[];curT=Math.max(0,Math.min(dur(),nowT()));playing=null;
+ if(mark!=null&&$('markBack').checked)curT=mark;$('playBtn').textContent='▶ 再生';held.clear();draw()}
 // 聞こえている位置＝出力の遅れを引いた位置（ゲームと同じ計算）
 const lat=()=>actx?(actx.outputLatency||actx.baseLatency||0):0;
 // 再生位置の調整（ミリ秒）：＋で画面の再生位置が遅れる＝音に対してノーツが早く見えるときに＋
@@ -150,7 +165,7 @@ function setEdOfs(v){edOfs=Math.max(-500,Math.min(500,Math.round(v)));LSset('bep
 // ノーツ音はゲームのオプションで選んだ種類・大きさを使う
 let HB=null;function click(){const c=ac(),st=LS('beatlanes-settings',{});if(!HB||HB.type!==(st.hitType||'tap')){HB=makeHit(c,st.hitType||'tap');HB.type=st.hitType||'tap'}
  const s=c.createBufferSource(),v=c.createGain();s.buffer=HB;v.gain.value=st.hitVol!=null?Math.max(.15,st.hitVol):.8;s.connect(v);v.connect(c.destination);s.start()}
-function tick(){if(!playing)return;const t=nowT();
+function tick(){if(!playing)return;const t=nowT();metro();
  if($('clk').checked){if(notes.some(n=>n.t>lastClk&&n.t<=t))click()}lastClk=t;
  curT=t;draw();requestAnimationFrame(tick)}
 
@@ -190,6 +205,8 @@ function draw(){if(!L||!L.w)layout();layout();const{w,h,xs,jy}=L;
  // カーソル位置のゴースト
  if(hover&&!pend&&hover.l!=null){const c=colX(hover.l),y=yOf(hover.t);if(c){g.strokeStyle='rgba(255,255,255,.6)';g.setLineDash([4,3]);rr(c[0]+3,y-6,c[1]-6,12,4);g.stroke();
    if(hover.l>=4&&$('fxRule').checked){const o2=colX(hover.l===4?5:4);rr(o2[0]+3,y-6,o2[1]-6,12,4);g.stroke()}g.setLineDash([])}}
+ // 開始位置の印
+ if(mark!=null){const y=yOf(mark);if(y>-10&&y<h){g.strokeStyle='#5fe0a0';g.lineWidth=2;g.setLineDash([8,5]);g.beginPath();g.moveTo(L.x0-30,y);g.lineTo(L.x1+30,y);g.stroke();g.setLineDash([]);g.fillStyle='#5fe0a0';g.font='700 11px "M PLUS 1p",sans-serif';g.textAlign='right';g.fillText('開始',L.x0-12,y-4)}}
  // 判定ライン
  g.strokeStyle='#ff6fb0';g.lineWidth=3;g.shadowColor='#ff6fb0';g.shadowBlur=10;g.beginPath();g.moveTo(L.x0-8,jy);g.lineTo(L.x1+8,jy);g.stroke();g.shadowBlur=0;
  g.fillStyle='rgba(20,18,40,.85)';g.fillRect(0,jy+4,w,h-jy);g.textAlign='center';g.font='700 12px "M PLUS 1p",sans-serif';
@@ -231,6 +248,10 @@ const held=new Map();
 addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)&&e.code!=='Space')return;
  if(e.code==='Space'){if(document.activeElement.tagName==='INPUT'&&document.activeElement.type!=='range'&&document.activeElement.type!=='checkbox')return;e.preventDefault();playing?stop():play();return}
  if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();doUndo();return}
+ if(e.code==='Home'){e.preventDefault();$('goTop').click();return}
+ if(e.code==='PageUp'){e.preventDefault();$('barPrev').click();return}
+ if(e.code==='PageDown'){e.preventDefault();$('barNext').click();return}
+ if(!$('rec').checked||!playing){if(e.code==='KeyM'){$('markSet').click();return}if(e.code==='KeyB'){$('markGo').click();return}}
  if(e.code==='BracketLeft'||e.code==='BracketRight'){e.preventDefault();setEdOfs(edOfs+(e.code==='BracketRight'?5:-5));toast('再生位置 '+(edOfs>0?'+':'')+edOfs+'ms');return}
  const l=KEYS[e.code];if(l==null||!playing||!$('rec').checked)return;e.preventDefault();if(e.repeat||held.has(l))return;
  held.set(l,snapT(nowT()))});
@@ -240,6 +261,18 @@ function doUndo(){if(!undo.length){toast('これ以上戻せません');return}n
 
 // ---- ボタン ----
 $('playBtn').onclick=()=>playing?stop():play();
+// ---- 再生を始める位置 ----
+let mark=null;
+const barLen=()=>beat()*4,bar0=()=>(+$('ofs').value||0)/1000;
+const barOf=t=>Math.floor((t-bar0())/barLen()+1e-6);
+function jump(t){const was=!!playing;if(was)stop();curT=Math.max(0,Math.min(dur(),t));$('barIn').value=Math.max(1,barOf(curT)+1);draw();if(was)play()}
+$('goTop').onclick=()=>jump(0);
+$('barPrev').onclick=()=>{const base=playing?nowT():curT,k=Math.ceil((base-bar0())/barLen()-1e-6)-1;jump(bar0()+k*barLen())};
+$('barNext').onclick=()=>{const base=playing?nowT():curT,k=Math.floor((base-bar0())/barLen()+1e-6)+1;jump(bar0()+k*barLen())};
+$('barGo').onclick=()=>jump(bar0()+(Math.max(1,+$('barIn').value||1)-1)*barLen());
+$('barIn').addEventListener('keydown',e=>{if(e.key==='Enter')$('barGo').click()});
+$('markSet').onclick=()=>{mark=Math.max(0,playing?snapT(nowT()):curT);toast('開始位置：'+(barOf(mark)+1)+'小節目（'+fmt(mark)+'）。再生を止めるとここへ戻ります');draw()};
+$('markGo').onclick=()=>{if(mark==null){toast('先に「ここを開始位置に」を押してください');return}jump(mark)};
 $('rate').onchange=()=>{if(playing){stop();play()}};
 $('zoom').oninput=e=>{zoom=+e.target.value;draw()};
 for(const id of ['bpm','ofs','snap'])$(id).addEventListener('input',draw);
